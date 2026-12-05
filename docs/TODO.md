@@ -21,12 +21,12 @@ the baselines in [radiance/README.md](../radiance/README.md#results-2026-12-05).
    - Current: 866 tok/s prefill at 32K, 27/33/32 decode.
    - Expected: ~900–1,100 prefill, decode +5–10 %.
 5. **Flash-Next.**
-   - Current: 2,749 tok/s prefill at 32K, 223/259/206 decode (memory at 1350 MHz).
+   - Current: 2,749 tok/s prefill at 32K, 224/263/210 decode (memory at 1400 MHz).
    - Expected: decode +15–30 %, since the all-reduce stops going through host memory.
      Prefill gains moderately.
 6. **Gate the measurement.** Run `benchmark/thermal-test.sh` on each card first, so a
    cooling problem cannot cap the result. Both cards hold −120 mV, 300 W and memory at
-   1350 MHz today.
+   1400 MHz today.
 
 ## 1. Re-baseline vLLM TP=2 on a healthy pair — *doable after 0*
 
@@ -83,11 +83,11 @@ committed launch flags.
 
 ## 4. Find the memory-clock ceiling — *doable now (careful)*
 
-1350 MHz works on both cards (+3 % decode; see
+1350 and 1400 MHz work on both cards (+3 % / +5 % decode; see
 [r9700-oc-uv-findings.md](r9700-oc-uv-findings.md#memory-oc-works-after-all--the-cap-was-a-measuring-error-december-5-2026)).
 1500 crashed a card and the machine.
 
-- Sweep 1375 / 1400 / 1425 one card at a time.
+- 1400 is validated. Sweep 1425 / 1450 / 1475 one card at a time.
 - Read the real UCLK from `amd-smi metric -c`.
 - Run each step separately, so a crash costs one result.
 

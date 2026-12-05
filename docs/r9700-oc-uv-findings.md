@@ -338,13 +338,21 @@ now `0000:05:00.0`. The sweep was the same as above, on that card alone (`HIP_VI
 | 05:00.0 | **1350** | **1349 MHz** | 1133.46 (−1.0 %) | **29.72 (+3.3 %)** |
 | 88:00.0 | stock (1259) | 1258 MHz | 1117.36 | 28.28 |
 | 88:00.0 | **1350** | **1349 MHz** | 1107.50 (−0.9 %) | **29.19 (+3.2 %)** |
+| 05:00.0 | **1400** | **1400 MHz** | 1143.28 (−0.1 %) | **30.33 (+5.4 %)** |
+| 88:00.0 | **1400** | **1400 MHz** | 1115.58 (−0.2 %) | **29.78 (+5.3 %)** |
 
 **Result.**
 - **Decode:** +3 % on each card. Decode is memory-bound, and 1349/1258 is +7 % clock.
 - **Prefill:** ~1 % lower, because the memory now draws part of the 300 W budget.
 - **Radiance, both cards at 1350 (Qwen3.8-Flash-Next):** decode 223/259/206 vs
   215/249/194 tok/s, prefill unchanged. No kernel errors in any run.
-- **Setting:** both cards keep `max_memory_clock: 1350`.
+- **1400 MHz (same day).** It adds another ~2 % decode over 1350 in llama.cpp.
+  - Prefill is back to stock level.
+  - On Radiance with both cards: decode 224/263/210, prefill 2853/2742/2675 (4K/32K/128K).
+  - Stability: three 4000-token generations at ~244 tok/s, a correct arithmetic check, and
+    identical output for identical greedy requests. No kernel errors.
+- **Setting:** both cards now run `max_memory_clock: 1400`. 1500 is known to crash, so the
+  gap between 1400 and 1500 is untested.
 
 **Do not go far above 1350.** On 2026-11-29 an upward sweep reached OD_MCLK 1500, and the card
 dropped off the bus ("SMU: No response", "device lost from bus") and froze the machine.
