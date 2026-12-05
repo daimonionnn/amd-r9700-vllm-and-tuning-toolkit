@@ -1,0 +1,51 @@
+# DeepSeek-V4.1-Flash-1017, bakon3's uncensored IQ2_XXS vision .rad (259 GiB; routed experts
+# IQ2_XXS, the release's bf16 vision encoder), on both R9700s with Radiance. Settings follow the
+# container's RUNNING.md (written for four cards) and docs/ARCHITECTURES.md ("DeepSeek-V4.1").
+# Files under /models/ds41: the joined .rad, chat_template.jinja and expert-stats.json from the repo.
+#
+# Two cards hold half the VRAM of bakon3's four, so the pinned host pool is about twice his 56 GiB;
+# check the startup memory report and adjust host-pool-mib.
+#
+# The cards' links differ: card 0 on CPU PCIe 5.0 x8, card 1 on the chipset's PCIe 4.0 x4.
+# expert-split gives the slow-link rank fewer routed experts (384 a layer in all) so both ranks
+# stream for about the same time. Measured 2026-12-05 (prefill 32K cold / decode prose,code,slovak):
+#   even 192,192   271 tok/s   21 / 22 / 25 tok/s
+#   260,124        556         27 / 31 / 32
+#   272,112        595         27 / 30 / 32   <- best
+#   288,96         574         26 / 27 / 31
+# Revisit after the x8/x8 move: equal links want the even split again (comment it out).
+server:
+  host: "0.0.0.0"
+  port: 8000
+  api-key-env: RADIANCE_API_KEY
+memory:
+  gpu-headroom-mib: 160
+models:
+  ds41:
+    # Every Radiance config also answers to "radiance", so clients (Hermes) need not change
+    # when the model does.
+    aliases: [radiance]
+    model: /models/ds41/ds41-iq2xxs-abl075-vision.rad
+    # The container needs its own template for image parts.
+    override-chat-template: /models/ds41/chat_template.jinja
+    tp: 2
+    tp-wire: exact
+    # Card 1 sits on the chipset: peer writes to it never land (see flashnext.radiance.yaml).
+    p2p: "off"
+    max-num-seqs: 4
+    max-model-len: 131072
+    # 8192 (2026-12-05, split 272,112): prefill 32K 595 -> 866 tok/s, 128K 820 tok/s, decode same;
+    # the KV cache then backs ~1.9 full-length (131K) sessions instead of 4.
+    # 16384 was not worth it: 32K 895, 128K 866, but 4K 659 and decode 26/30/31, one 131K session
+    # left and ~40 GiB of experts the pinned pool could not hold.
+    max-num-batched-tokens: 8192
+    placement: expert_tiered
+    host-pool-mib: 106496
+    kv-cache-dtype: fp8
+    ngram-placement: disk
+    expert-profile: /models/ds41/expert-stats.json
+    expert-pin-top: 0.20
+    num-speculative-tokens: 5
+    spec-ngram: 5
+    expert-split: 272,112
+    chat-template-kwargs: {"enable_thinking": false}

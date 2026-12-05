@@ -1,82 +1,128 @@
 # TODO — open optimization ideas & next steps
 
-The project is **on hold** (see the [root README](../README.md#project-status)) — the rig
-is down to a single R9700, so anything multi-GPU needs a second card first. They are
-ordered roughly by expected payoff. Each notes whether it is **blocked** on
-hardware or **doable now** on paper.
+The rig is back to **two R9700s** (a second card was bought in December 2026; see the
+[root README](../README.md#project-status)). Items are ordered roughly by expected payoff.
+Each notes whether it is **blocked** on something or **doable now**.
 
-## 1. Re-baseline on a healthy pair (biggest win) — *needs a second card*
-The headline TP=2 prefill (~1841–1894 t/s) was gated by the second card's
-thermal-interface defect. **That card is now fixed** (verified August 2026:
-delta 37.4 °C, full 300 W, 323 t/s — see
-[Post-RMA retest](r9700-mem-vendor-bios-variance.md#post-rma-retest--the-defect-is-gone-august-4-2026)),
-so the only thing still missing is a second R9700.
-- Re-baseline TP=2 once a second card is available.
-- Expect **~1965 t/s prefill from the hardware alone** (~6–10 %), *before* any
-  software tuning is stacked on top.
-- **Gate the measurement:** confirm both cards hold full clocks at the 300 W cap and
-  a sane hotspot−edge delta (`benchmark/thermal-test.sh` / `thermal-log.sh`) so a
-  thermal defect can't silently cap the result again.
+## 0. Radiance on x8/x8 PCIe 5.0 — *next*
+
+Move both R9700s to CPU lanes at **PCIe 5.0 x8/x8**. Today one card is on the chipset at
+PCIe 4.0 x4. Then re-test **Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radiance** against
+the baselines in [radiance/README.md](../radiance/README.md#results-2026-12-05).
+
+1. **Check the links.** Confirm both cards train at 32 GT/s x8. Read `lspci -vv` → `LnkSta`,
+   and check that Radiance's startup report has no `link-below-max` warning.
+2. **Turn p2p back on.** Remove `p2p: "off"` from both configs. Check that the first
+   all-reduce completes, i.e. no hang and no exit code 70 after 60 s.
+3. **Tune the all-reduce kernels.** Add the `all_reduce`, `ar_*` and `all_gather` ops to
+   `radiance/tune.sh`. rad-tune measures them peer to peer.
+4. **DeepSeek.** Comment out `expert-split: 272,112`: with equal links an even split
+   should win. Keep batch 8192, then re-check 16384.
+   - Current: 866 tok/s prefill at 32K, 27/33/32 decode.
+   - Expected: ~900–1,100 prefill, decode +5–10 %.
+5. **Flash-Next.**
+   - Current: 2,749 tok/s prefill at 32K, 215/249/194 decode.
+   - Expected: decode +15–30 %, since the all-reduce stops going through host memory.
+     Prefill gains moderately.
+6. **Gate the measurement.** Run `benchmark/thermal-test.sh` on each card first, so a
+   cooling problem cannot cap the result. Both cards hold −120 mV at 300 W today.
+
+## 1. Re-baseline vLLM TP=2 on a healthy pair — *doable after 0*
+
+The headline TP=2 prefill (~1841–1894 t/s) came from the previous pair. That pair was gated
+by the second card's thermal-interface defect.
+
+- **Cards.** The serviced card is fixed (verified August 2026: delta 37.4 °C, full 300 W,
+  323 t/s; see
+  [Post-RMA retest](r9700-mem-vendor-bios-variance.md#post-rma-retest--the-defect-is-gone-august-4-2026)).
+  The new card measures healthy too (delta 37.8 °C, 294 W).
+- **Expected.** About **1965 t/s prefill from the hardware alone** once both cards are on
+  x8/x8. The x4 chipset slot would distort a TP=2 result.
 - Background: [r9700-mem-vendor-bios-variance.md](r9700-mem-vendor-bios-variance.md#consequence-for-the-tp2-prefill-benchmarks).
 
 ## 1b. Re-test the repaired card periodically — *doable now*
+
 If the cooler mount was marginal rather than properly redone, the defect can come back.
 Re-run `benchmark/thermal-test.sh` after a few weeks of real load, and again before the
-warranty expires. Watch the hotspot−edge delta: **~37 °C is healthy, drifting toward
-~47 °C means it is returning.** Two identically-run datasets (June defective / August
-healthy) are already archived, so a third makes a strong warranty case.
+warranty expires.
 
-## 2. Self-tune the missing FP8 block-GEMM configs — *blocked (needs GPU)*
-The one un-pulled software lever from
-[rdna4-fp8-findings.md](rdna4-fp8-findings.md#open-lever-not-done). vLLM ships **zero**
-R9700 configs; 5 Qwen3.6-27B shapes fall back to a default kernel config:
-`(17408,5120)` gate_up, `(5120,8704)` down, `(8192,5120)` qkv, `(7168,5120)`
-qkv-gated, `(5120,3072)` o_proj.
-- Patch `get_weight_shapes` (hardcoded to DeepSeek-V3/R1) to the shapes above and run
-  `benchmarks/kernels/benchmark_w8a8_block_fp8.py --tp-size 1`.
-- Multi-hour CPU-bound Triton grind for a bounded but real gain on top of the
-  committed launch flags.
+- **What to watch.** The hotspot−edge delta: **~37 °C is healthy; drifting toward ~47 °C
+  means the defect is returning.**
+- **Evidence so far.** Two identically-run datasets are archived (June defective, August
+  healthy). A third would make a strong warranty case.
+
+## 2. Self-tune the missing FP8 block-GEMM configs — *doable now*
+
+This is the one software lever from
+[rdna4-fp8-findings.md](rdna4-fp8-findings.md#open-lever-not-done) that has not been
+pulled. vLLM ships **zero** R9700 configs, so 5 Qwen3.6-27B shapes fall back to a default
+kernel config:
+
+- `(17408,5120)` gate_up
+- `(5120,8704)` down
+- `(8192,5120)` qkv
+- `(7168,5120)` qkv-gated
+- `(5120,3072)` o_proj
+
+To do it:
+
+1. Patch `get_weight_shapes`, which is hardcoded to DeepSeek-V3/R1, to the shapes above.
+2. Run `benchmarks/kernels/benchmark_w8a8_block_fp8.py --tp-size 1`.
+
+It is a multi-hour, CPU-bound Triton grind for a bounded but real gain on top of the
+committed launch flags.
 
 ## 3. Track newer vLLM / AITER images — *doable now (monitor), verify later*
+
 - `aml731/vllm-aiter:v0.21.0` **hangs on startup** (TP worker stalls on
   `allreduce_rms_fusion`). Re-test each newer tag for a fix.
 - `VLLM_ROCM_USE_AITER_LINEAR=1` can't compile on gfx1201 (`module_quant` needs
-  `vmem-to-lds-load-insts`). Re-test when the image's ROCm/LLVM toolchain updates —
-  if it ever compiles, it's a potential fast path.
+  `vmem-to-lds-load-insts`). Re-test when the image's ROCm/LLVM toolchain updates. If it
+  ever compiles, it is a potential fast path.
 
-## 4. Re-check OD MCLK semantics on newer amdgpu DKMS — *doable now (monitor)*
-amdgpu DKMS 6.19.4 silently caps `OD_MCLK` to the 1258 MHz DPM top (an earlier build
-let `m 1 1350` replace the top DPM step and gave ~+4–5 %). Watch DKMS release notes;
-if replacement-DPM semantics return, re-test memory OC.
+## 4. Re-check OD MCLK semantics on newer amdgpu — *doable now (monitor)*
+
+amdgpu DKMS 6.19.4 silently caps `OD_MCLK` to the 1258 MHz DPM top. An earlier build let
+`m 1 1350` replace the top DPM step and gave ~+4–5 %. Watch the driver release notes; if
+replacement-DPM semantics return, re-test memory OC.
 See [r9700-oc-uv-findings.md](r9700-oc-uv-findings.md).
 
-## 5. Re-validate boot-arg wins on the Z890 platform — *blocked*
+## 5. Re-validate boot-arg wins on the Z890 platform — *doable now*
+
 `pcie_aspm.policy=performance` (+10.8 % dense decode) and `amdgpu.ras_enable=0` were
-measured on the old B450/Ryzen rig. Confirm they still help on the Intel Z890 / full
-PCIe 5.0 platform.
+measured on the old B450/Ryzen rig. Confirm they still help on the Intel Z890 platform.
+
+The current cmdline uses `pcie_aspm=off` instead of the policy setting.
 
 ## 6. Promote `--kv-cache-dtype fp8` to a documented toggle — *doable now (docs)*
-It adds ~3 % prefill but costs ~20 % deep-context decode, so it's not a default.
-Wire it as an opt-in flag in the compose/launch scripts for prefill-heavy workloads
-rather than leaving it only as a note.
+
+It adds ~3 % prefill but costs ~20 % deep-context decode, so it is not a default. Wire it
+as an opt-in flag in the compose/launch scripts for prefill-heavy workloads, rather than
+leaving it only as a note.
 
 ## 7. Pre-benchmark health-check script — *doable now (code)*
-A small wrapper that samples per-card junction/edge/power/clock during warm-up and
-**refuses to benchmark (or warns loudly)** if the hotspot−edge delta or a
-power-ceiling shortfall signals a thermal defect. This would have caught card2's
-defect before it silently capped the TP=2 numbers.
+
+A small wrapper that samples per-card junction, edge, power and clock during warm-up. It
+should **refuse to benchmark (or warn loudly)** if the hotspot−edge delta or a shortfall
+against the power ceiling signals a thermal defect. This would have caught card2's defect
+before it silently capped the TP=2 numbers.
 
 ## 8. PP=2 vs TP=2 decision doc — *doable now (docs)*
-The PP-vs-TP guidance is scattered across README notes. A short decision doc keyed on
-measured per-slot PCIe width (`lspci -vv … LnkSta`) would make the choice mechanical.
 
-## 9. Broaden model coverage — *blocked*
-Benchmarks are Qwen3.6-27B and Gemma4. Adding a couple more architectures (dense vs
-MoE) would show how well the tuning findings generalize.
+The PP-vs-TP guidance is scattered across README notes. A short decision doc keyed on the
+measured PCIe width of each slot (`lspci -vv … LnkSta`) would make the choice mechanical.
+
+## 9. Broaden model coverage — *in progress*
+
+The vLLM benchmarks cover Qwen3.6-27B and Gemma4. Radiance now adds two large MoE models
+(Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash). Dense-vs-MoE comparisons on vLLM are still
+open.
 
 ## 10. Add a summary table to the raw benchmark log — *doable now (docs, low priority)*
+
 `benchmark/R9700_benchmarks.md` is a long append-only log. A "best result per
-model/backend" summary table at the top would make it navigable. (Clear transcription
-typos in the command echoes were fixed; the `qwen35` vs `qwen36` model-label
-difference in the captured `llama-bench` tables is left as-is, since it may reflect
-genuinely different output between llama.cpp builds rather than a typo.)
+model/backend" summary table at the top would make it navigable.
+
+- Clear transcription typos in the command echoes were fixed.
+- The `qwen35` vs `qwen36` model label in the captured `llama-bench` tables is left as-is.
+  It may reflect genuinely different output between llama.cpp builds rather than a typo.

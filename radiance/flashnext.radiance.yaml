@@ -1,0 +1,37 @@
+# Qwen3.8-Flash-Next, IQR-V4 container (113 GiB), on both R9700s with Radiance.
+# Settings follow the container's model card (StillDeadcode/qwen3.8-next-flash-iqr-v4).
+# Served by radiance/run.sh; /models is $RADIANCE_MODELS (default ~/models/rad).
+server:
+  host: "0.0.0.0"
+  port: 8000
+  api-key-env: RADIANCE_API_KEY
+memory:
+  gpu-headroom-mib: 96
+models:
+  flashnext:
+    # Every Radiance config also answers to "radiance", so clients (Hermes) need not change
+    # when the model does.
+    aliases: [radiance]
+    model: /models/flashnext/qwen3.8-next-flash-iqr-v4.rad
+    tp: 2
+    tp-wire: wht6
+    # Card 1 sits on the chipset: peer writes between a CPU root port and the chipset's never
+    # landed and the first all-reduce hung (2026-12-05), so exchange through host memory.
+    p2p: "off"
+    max-num-seqs: 8
+    max-model-len: 200000
+    placement: expert_tiered
+    host-pool-mib: 12288
+    kv-cache-dtype: i8
+    prefix-cache-mib: 4096
+    num-speculative-tokens: 3
+    # Tuned 2026-12-05 (both cards -120 mV; prefill 4K/32K cold, decode prose/code/slovak):
+    #   batched 2048 + spec 3   2853 / 2749 tok/s   215 / 249 / 194   <- kept
+    #   batched 4096            2461 / 2400          212 / 247 / 196
+    #   batched 1024            1723 / 1744          220 / 250 / 198
+    #   spec 4 / spec 2         same prefill;        215/253/192 / 194/241/207
+    # expert-split does nothing here: this plugin shards every expert across the ranks
+    # (tensor parallel) instead of giving each rank whole experts. The rad-tune cache
+    # (radiance-home/tune) measured the same as without it.
+    max-num-batched-tokens: 2048
+    chat-template-kwargs: {"enable_thinking": false}

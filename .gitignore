@@ -56,3 +56,5 @@ vllm/results/
 # Must come last so it also overrides the "*.log" rule above.
 !benchmark/results/thermal_*.csv
 !benchmark/results/thermal_*.log
+ui/.ui.pid
+ui/.ui.log

@@ -280,6 +280,40 @@ range. Re-validate after any cooling change.
 > `pp_od_clk_voltage` for the offset, `hwmon/*/power1_cap` for the cap, and `pp_dpm_mclk`
 > (not `OD_MCLK`) for memory.
 
+### The second card (December 5, 2026)
+
+A second Gigabyte R9700 was bought to rebuild the pair. It is also Samsung GDDR6 with VBIOS
+F40, and sits at `0000:88:00.0` on the chipset's PCIe 4.0 x4. The serviced card from above is
+now `0000:05:00.0`. The sweep was the same as above, on that card alone (`HIP_VISIBLE_DEVICES=1`):
+
+| offset  | pp2048  | pp32768 | tg32  |
+|:--------|--------:|--------:|------:|
+| 0 mV    | 1042.81 | 679.45  | 26.60 |
+| −80 mV  | 1075.07 | 707.74  | 27.04 |
+| −100 mV | 1085.77 | 715.22  | 27.20 |
+| −120 mV | 1098.00 | 722.74  | 27.30 |
+| −140 mV | 1113.21 | 730.19  | 27.37 |
+| −150 mV | 1116.55 | 732.96  | 27.44 |
+
+- **Results.** Nothing faulted down to −150 mV, and the curve is the same shape as the first
+  card's: +6.4 % at −120 mV, then ~1 % more to −150 mV.
+- **Setting.** Both cards now run **−120 mV**, 300 W and `auto`.
+- **Sustained run.** A 10-minute run of `thermal-test.sh` at −120 mV was clean:
+  - pp131072 at 343.9 t/s
+  - junction 98.8 °C, hotspot−edge 37.8 °C (peak 40)
+  - 294 W, 3285 MHz
+  - telemetry in [`thermal_20261205_184906`](../benchmark/results/thermal_20261205_184906.csv)
+- **Short check of the first card.** At −120 mV it gave pp32768 739.8 t/s and no kernel errors.
+- **Setting it without sudo.** Both offsets were set with
+  [`tuning/lact_voltage_offset.py`](../tuning/lact_voltage_offset.py). It talks to `lactd`'s
+  socket (group `sudo`), so it needs neither sudo nor the GUI. LACT saves the value and
+  re-applies it at boot.
+
+> **Names differ between tools.** `rocm-smi`'s `card0`/`card1` (and so the CSV from
+> `thermal-log.sh`) follow PCI order, as does the HIP index: `05:00.0` is 0 and `88:00.0`
+> is 1. The DRM nodes are the other way round on this boot (`/sys/class/drm/card0` is
+> `88:00.0`). Map by bus address, not by `cardN`.
+
 ---
 
 ## Memory OC re-verified on the current stack — still capped, and it makes things worse (August 4, 2026)
@@ -400,6 +434,18 @@ Verify the rule matches before rebooting (test mode does not write, it only repo
 udevadm test --action=add /sys/bus/pci/devices/0000:05:00.0 2>&1 | grep power/control
 # -> 99-amdgpu-r9700-no-runtime-pm.rules:3 ATTR{power/control}="on": ... skipping writing "on" ...
 ```
+
+> **December 2026: the `add` rule did not stick on 0000:05:00.0.** With the rule installed,
+> that card still came up with `power/control = auto`, suspended right after boot and
+> rejected every later OD write (−50 mV stuck from boot, −60…−120 mV all `EINVAL`). The
+> second card (88:00.0) was `on`. The `add` event fires before amdgpu binds, and the
+> driver's probe can re-enable runtime PM afterwards. Either match the bind event too
+> (`ACTION=="add|bind", SUBSYSTEM=="pci", DRIVER=="amdgpu", ...`) or use B below, which
+> has no race. This rig now uses B. After a reboot with `amdgpu.runpm=0`, the card never
+> resumed (no `SMU is resuming` line), and −120 mV applied first time. Its
+> `power/control` still *reads* `auto` under `runpm=0`, which is harmless: the driver
+> never allows the suspend. Radiance's startup report still flags it as a difference
+> between the cards.
 
 **B — `amdgpu.runpm=0` boot arg (global).** Simpler, but disables runtime PM for *every*
 amdgpu device and needs a reboot:

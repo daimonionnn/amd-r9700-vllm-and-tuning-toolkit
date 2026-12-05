@@ -22,6 +22,12 @@ The two "identical" R9700s are **not** identical silicon. They differ in GDDR6 *
 > described here no longer exists as a unit and the project is **on hold** until a second
 > card is acquired (see the [root README](../README.md#project-status)). The findings below
 > stand as the record of what these two specific cards did.
+>
+> **Update (2026-12):** a second card was bought. It is another Gigabyte R9700 with
+> Samsung GDDR6 and VBIOS F40, so the new pair is matched on memory vendor and VBIOS.
+> - The serviced card is now `0000:05:00.0`; the new card is `0000:88:00.0`.
+> - Both hold −120 mV, and the new card's sustained delta is 37.8 °C.
+> - See [the second card's sweep](r9700-oc-uv-findings.md#the-second-card-december-5-2026).
 
 ## Hardware identity — what differs and what doesn't
 

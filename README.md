@@ -2,27 +2,35 @@
 
 ## Project status
 
-**On hold (2026-08).** This project targeted a 2× R9700 rig that no longer exists as a
-pair. The second card (Samsung/F40) went out on a warranty claim for a thermal-interface
-defect and spent **nearly a month** in service; with the rig down to one card for that
-long, the first card (Hynix/F50) was sold.
+**Active again, with two cards (2026-12).** A second Gigabyte Radeon AI PRO R9700 was bought
+to replace the one that was sold, so the rig is back to a pair:
 
-The serviced card is **back and now behaves like a normal, healthy R9700**. The claim was
-rejected as "fault not reproduced", and a re-run of the identical deep-prefill test
-confirms the defect is gone: hotspot−edge delta 47 → 37.4 °C, full 300 W budget, 323 t/s.
-Whether it was quietly repasted before testing or the mount corrected itself during
-handling is not something that can be determined from the outside. Details:
-[Post-RMA retest](docs/r9700-mem-vendor-bios-variance.md#post-rma-retest--the-defect-is-gone-august-4-2026).
+| Card | Memory / VBIOS | Slot | Undervolt |
+|:--|:--|:--|:--|
+| `0000:05:00.0` (the serviced card) | Samsung / F40 | CPU, PCIe 5.0 x8 | −120 mV |
+| `0000:88:00.0` (new, Dec 2026) | Samsung / F40 | chipset, PCIe 4.0 x4 | −120 mV |
 
-So the current setup is **a single Gigabyte Radeon AI PRO R9700**. Single-card tuning and
-benchmarking still work, but the multi-GPU parts of this toolkit (TP=2 / PP=2 vLLM,
-dual-card scaling) can't be exercised or improved until a second card is acquired — which
-may happen in future. Open ideas for when that happens live in
-[docs/TODO.md](docs/TODO.md).
+Both cards share the box with an RTX PRO 6000. The first workload on the new pair is the
+[Radiance](radiance/README.md) engine, serving Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash
+(vision) with tensor parallelism plus experts in system RAM.
 
-> **Reading the benchmark numbers?** The headline dual-GPU **TP=2 prefill
-> (~1841–1894 t/s)** is a *lower bound* — it was measured while the second card was still
-> throttling and gating the pair. A healthy pair should reach ~1965 t/s from the hardware
+The chipset x4 slot is temporary. Peer-to-peer does not work across it, and it is the
+bottleneck whenever experts stream from RAM. Both cards are due to move to x8/x8 on PCIe 5.0
+CPU lanes; that test is next in [docs/TODO.md](docs/TODO.md).
+
+**History.**
+
+- The previous pair was split in August 2026. The Samsung/F40 card went out on a warranty
+  claim for a thermal-interface defect and spent nearly a month in service. Meanwhile the
+  Hynix/F50 card was sold.
+- The serviced card came back healthy. The claim was rejected as "fault not reproduced", yet
+  the identical deep-prefill test shows the defect gone: hotspot−edge delta 47 → 37.4 °C,
+  full 300 W budget, 323 t/s. Details:
+  [Post-RMA retest](docs/r9700-mem-vendor-bios-variance.md#post-rma-retest--the-defect-is-gone-august-4-2026).
+
+> **Reading the vLLM benchmark numbers?** The headline dual-GPU **TP=2 prefill
+> (~1841–1894 t/s)** is from the previous pair and is a *lower bound*. It was measured
+> while the second card was still throttling and gating the pair. A healthy pair should reach ~1965 t/s from the hardware
 > alone; details in
 > [docs/r9700-mem-vendor-bios-variance.md](docs/r9700-mem-vendor-bios-variance.md#consequence-for-the-tp2-prefill-benchmarks).
 
@@ -30,7 +38,9 @@ may happen in future. Open ideas for when that happens live in
 
 This workspace includes scripts organised into these folders:
 
-- **`tuning/`** — `amdgpu` sysfs overdrive tuning scripts
+- **`tuning/`** — `amdgpu` sysfs overdrive tuning scripts, plus `lact_voltage_offset.py` (set a card's undervolt through the LACT daemon, no sudo)
+- **`radiance/`** — Radiance engine configs and start/stop scripts for both cards. See [radiance/README.md](radiance/README.md).
+- **`ui/`** — a small web chat client that shows prefill/decode speed per reply. See [ui/README.md](ui/README.md).
 - **`llm/`** — ROCm install + llama.cpp source / compiled runtimes (and the heavy vLLM build artefacts: `vllm-venv/`, `vllm-src/`, `flash-attention/`)
 - **`vllm/`** — vLLM tooling (now split into `vllm/baremetal/` and `vllm/docker/`). See [vllm/README.md](vllm/README.md).
 - **`benchmark/`** — llama.cpp Vulkan + ROCm benchmarking scripts and results
@@ -50,11 +60,16 @@ Running `tune_r9700.sh` with no extra arguments calls the generic script and app
 - fan curve: ramping 25% → 50% (see table below)
 - GPU core clock max: unchanged
 
-> **Note:** On the current ROCm 7.14 / amdgpu DKMS 6.19.4 stack, the memory-clock
-> overdrive and undervolt offset are effectively no-ops (or slightly hurt)
-> throughput for FP8 inference — see
-> [docs/r9700-oc-uv-findings.md](docs/r9700-oc-uv-findings.md). The fan curve
-> is the knob that actually matters acoustically.
+> **Note:** The memory-clock overdrive is capped by the driver and makes decode
+> *slower*, so leave memory at default.
+>
+> The undervolt **does** help on a card that is power-limited at 300 W: −120 mV gives
+> +6–9 % prefill on both current cards. It did not help in May and June, but only
+> because a defective cooler kept the card thermally limited.
+>
+> The script's −75 mV default is conservative. Both current cards run −120 mV (set via
+> LACT), and runtime PM must be off for the offset to apply. See
+> [docs/r9700-oc-uv-findings.md](docs/r9700-oc-uv-findings.md).
 
 ## Usage
 
@@ -290,12 +305,18 @@ Quick links:
 
 Validated on two systems (the dual-GPU tooling and benchmarks have been run on both):
 
-**Current rig — Intel (full PCIe 5.0, dual R9700):**
-- **CPU**: Intel Core Ultra 5 250K Plus
-- **Mainboard**: ASUS ProArt Z890-Creator
-- **GPU**: 2× AMD Radeon AI PRO R9700 (Navi 48), each on PCIe 5.0
-- **RAM**: 96 GB DDR5-6000 CL30
-- **Kernel**: Linux 6.17.0-35-generic x86_64
+**Current rig — Intel (December 2026):**
+- **CPU**: Intel Core Ultra 7 270K Plus
+- **Mainboard**: ASUS ProArt Z890-Creator WiFi
+- **GPU**: 2× AMD Radeon AI PRO R9700 (Navi 48): one on CPU PCIe 5.0 x8, one on the
+  chipset's PCIe 4.0 x4 (x8/x8 planned); plus an NVIDIA RTX PRO 6000 Blackwell
+- **RAM**: 256 GB DDR5 (4 × 64 GB) at **6000 MT/s**. XMP 6400 corrupted data under
+  sustained load with two DIMMs per channel.
+- **OS / kernel**: Ubuntu 26.04.1 LTS, Linux 7.0.0-44-generic x86_64
+- **Kernel args**: `iommu=pt amdgpu.ppfeaturemask=0xffffffff amdgpu.ras_enable=0 amdgpu.runpm=0 pcie_aspm=off`
+
+The June 2026 vLLM results on this board used a Core Ultra 5 250K Plus with 96 GB
+DDR5-6000 CL30, kernel 6.17.0-35, and the previous pair (both cards at PCIe 5.0).
 
 **Original rig — AMD (bifurcated PCIe, see [docs/dual-gpu-bifurcation-notes.md](docs/dual-gpu-bifurcation-notes.md)):**
 - **CPU**: AMD Ryzen 7 5700G
