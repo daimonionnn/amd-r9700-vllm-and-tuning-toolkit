@@ -77,6 +77,8 @@ same as no cache.
 ## Results (2026-12-05)
 
 Both cards are undervolted to −120 mV (300 W cap, `auto` governor) and RAM runs at 6000 MT/s.
+The tables below are with GPU memory at stock clock; memory OC to 1350 MHz came last (see the
+note under Flash-Next).
 
 - **Prefill** is cold, single request, a 4K/32K/128K-token prompt.
 - **Decode** is the mean of 2 × 512 tokens for each of three prompts (English prose, code, Slovak).
@@ -94,6 +96,7 @@ Both cards are undervolted to −120 mV (300 W cap, `auto` governor) and RAM run
 - **`expert-split` is ignored.** This architecture plugin shards every expert across the ranks
   (tensor parallel) instead of giving each rank whole experts.
 - **Run-to-run variation.** Decode varies about ±10 % between runs (draft acceptance).
+- **GPU memory at 1350 MHz.** Decode 223 / 259 / 206, prefill unchanged.
 - **Vision works.**
 
 ### DeepSeek-V4.1-Flash IQ2_XXS (vision)

@@ -266,7 +266,7 @@ that 330 W showed in one-minute tests does not survive a long run. 300 W is fine
 voltage_offset: -120     # validated short + 10 min sustained; ~90 % of the available gain
 power_cap: 300.0         # 330 W adds nothing once thermally limited
 performance_level: auto
-# no max_memory_clock — see the memory-OC section below
+# max_memory_clock: 1350 since Dec 2026 (+3 % decode) — see the memory-OC sections below
 ```
 
 −150 mV is *not* recommended: +0.5 % over −140 mV, and no headroom left if anything else
@@ -316,7 +316,47 @@ now `0000:05:00.0`. The sweep was the same as above, on that card alone (`HIP_VI
 
 ---
 
+## Memory OC works after all — the "cap" was a measuring error (December 5, 2026)
+
+> **This supersedes the June and August memory-OC verdicts below.** Those sections read the
+> memory clock from `pp_dpm_mclk` / `rocm-smi`. Both can only show the fixed DPM steps
+> (top: 1258 MHz). At an overdriven clock no step matches, so no line is starred and
+> `rocm-smi --showclocks` prints no mclk at all. That looked like "the OC is ignored" or "the
+> clock collapsed", but the real clock was never measured.
+
+**How to measure it.** Read the real UCLK from `gpu_metrics`, for example
+`amd-smi metric -c -g N` (field `mem_0.clk`).
+- First seen on 2026-11-29 on the new card: 1350 MHz requested → 1349 MHz under load.
+- Re-measured on both cards on 2026-12-05.
+- Method: one card at a time, llama.cpp `-p 2048 -n 256 -r 3 -fa 1`, Qwen3.6-27B-Q4_K_M,
+  −120 mV, 300 W.
+- `max_memory_clock` was set through `lactd`.
+
+| card | `max_memory_clock` | real UCLK under load | pp2048 | tg256 |
+|:--|:--|--:|--:|--:|
+| 05:00.0 | stock (1259) | 1258 MHz | 1144.55 | 28.78 |
+| 05:00.0 | **1350** | **1349 MHz** | 1133.46 (−1.0 %) | **29.72 (+3.3 %)** |
+| 88:00.0 | stock (1259) | 1258 MHz | 1117.36 | 28.28 |
+| 88:00.0 | **1350** | **1349 MHz** | 1107.50 (−0.9 %) | **29.19 (+3.2 %)** |
+
+**Result.**
+- **Decode:** +3 % on each card. Decode is memory-bound, and 1349/1258 is +7 % clock.
+- **Prefill:** ~1 % lower, because the memory now draws part of the 300 W budget.
+- **Radiance, both cards at 1350 (Qwen3.8-Flash-Next):** decode 223/259/206 vs
+  215/249/194 tok/s, prefill unchanged. No kernel errors in any run.
+- **Setting:** both cards keep `max_memory_clock: 1350`.
+
+**Do not go far above 1350.** On 2026-11-29 an upward sweep reached OD_MCLK 1500, and the card
+dropped off the bus ("SMU: No response", "device lost from bus") and froze the machine.
+1400 and 1450 were not recorded. Step up in small increments, one reboot-safe run each.
+
+---
+
 ## Memory OC re-verified on the current stack — still capped, and it makes things worse (August 4, 2026)
+
+> **Superseded (Dec 2026):** the clock was read from `pp_dpm_mclk`, which cannot show an
+> overdriven clock. Measured via `gpu_metrics`, 1350 MHz is applied and helps decode. See
+> [Memory OC works after all](#memory-oc-works-after-all--the-cap-was-a-measuring-error-december-5-2026).
 
 Re-check of the `OD_MCLK` question on the surviving Samsung card. Stack: kernel
 `7.0.0-28-generic`, **amdgpu DKMS 6.19.4** — i.e. the same DKMS build as the original

@@ -5,10 +5,10 @@
 **Active again, with two cards (2026-12).** A second Gigabyte Radeon AI PRO R9700 was bought
 to replace the one that was sold, so the rig is back to a pair:
 
-| Card | Memory / VBIOS | Slot | Undervolt |
+| Card | Memory / VBIOS | Slot | Tuning |
 |:--|:--|:--|:--|
-| `0000:05:00.0` (the serviced card) | Samsung / F40 | CPU, PCIe 5.0 x8 | −120 mV |
-| `0000:88:00.0` (new, Dec 2026) | Samsung / F40 | chipset, PCIe 4.0 x4 | −120 mV |
+| `0000:05:00.0` (the serviced card) | Samsung / F40 | CPU, PCIe 5.0 x8 | −120 mV, memory 1350 MHz |
+| `0000:88:00.0` (new, Dec 2026) | Samsung / F40 | chipset, PCIe 4.0 x4 | −120 mV, memory 1350 MHz |
 
 Both cards share the box with an RTX PRO 6000. The first workload on the new pair is the
 [Radiance](radiance/README.md) engine, serving Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash
@@ -60,8 +60,10 @@ Running `tune_r9700.sh` with no extra arguments calls the generic script and app
 - fan curve: ramping 25% → 50% (see table below)
 - GPU core clock max: unchanged
 
-> **Note:** The memory-clock overdrive is capped by the driver and makes decode
-> *slower*, so leave memory at default.
+> **Note:** Memory OC to **1350 MHz works** (real UCLK 1349 MHz, +3 % decode, −1 %
+> prefill). Measure the clock with `amd-smi metric -c`, not `rocm-smi`, which cannot show
+> overdriven clocks. The older "capped / slower" verdict was that measuring error.
+> Do not jump far past 1350: 1500 crashed a card.
 >
 > The undervolt **does** help on a card that is power-limited at 300 W: −120 mV gives
 > +6–9 % prefill on both current cards. It did not help in May and June, but only

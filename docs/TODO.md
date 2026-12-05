@@ -21,11 +21,12 @@ the baselines in [radiance/README.md](../radiance/README.md#results-2026-12-05).
    - Current: 866 tok/s prefill at 32K, 27/33/32 decode.
    - Expected: ~900–1,100 prefill, decode +5–10 %.
 5. **Flash-Next.**
-   - Current: 2,749 tok/s prefill at 32K, 215/249/194 decode.
+   - Current: 2,749 tok/s prefill at 32K, 223/259/206 decode (memory at 1350 MHz).
    - Expected: decode +15–30 %, since the all-reduce stops going through host memory.
      Prefill gains moderately.
 6. **Gate the measurement.** Run `benchmark/thermal-test.sh` on each card first, so a
-   cooling problem cannot cap the result. Both cards hold −120 mV at 300 W today.
+   cooling problem cannot cap the result. Both cards hold −120 mV, 300 W and memory at
+   1350 MHz today.
 
 ## 1. Re-baseline vLLM TP=2 on a healthy pair — *doable after 0*
 
@@ -80,12 +81,15 @@ committed launch flags.
   `vmem-to-lds-load-insts`). Re-test when the image's ROCm/LLVM toolchain updates. If it
   ever compiles, it is a potential fast path.
 
-## 4. Re-check OD MCLK semantics on newer amdgpu — *doable now (monitor)*
+## 4. Find the memory-clock ceiling — *doable now (careful)*
 
-amdgpu DKMS 6.19.4 silently caps `OD_MCLK` to the 1258 MHz DPM top. An earlier build let
-`m 1 1350` replace the top DPM step and gave ~+4–5 %. Watch the driver release notes; if
-replacement-DPM semantics return, re-test memory OC.
-See [r9700-oc-uv-findings.md](r9700-oc-uv-findings.md).
+1350 MHz works on both cards (+3 % decode; see
+[r9700-oc-uv-findings.md](r9700-oc-uv-findings.md#memory-oc-works-after-all--the-cap-was-a-measuring-error-december-5-2026)).
+1500 crashed a card and the machine.
+
+- Sweep 1375 / 1400 / 1425 one card at a time.
+- Read the real UCLK from `amd-smi metric -c`.
+- Run each step separately, so a crash costs one result.
 
 ## 5. Re-validate boot-arg wins on the Z890 platform — *doable now*
 
