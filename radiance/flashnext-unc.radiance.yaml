@@ -1,0 +1,31 @@
+# Qwen3.8-Flash-Next, abliterated (refusals removed), IQR-V4 container (113 GiB), on both R9700s.
+# Container: StillDeadcode/qwen3.8-next-flash-uncensored-iqr-v4 (from orcarouter/Qwen3.8-Flash-Next-Uncensored).
+# It differs from flashnext's container in 100 tensors only (the refusal direction projected out of
+# every matrix that writes into the residual stream), so the settings are flashnext.radiance.yaml's;
+# see that file for the tuning notes.
+# Served by radiance/run.sh; /models is $RADIANCE_MODELS (default ~/models/rad).
+server:
+  host: "0.0.0.0"
+  port: 8000
+  api-key-env: RADIANCE_API_KEY
+memory:
+  gpu-headroom-mib: 96
+models:
+  flashnext-unc:
+    # Every Radiance config also answers to "radiance", so clients (Hermes) need not change
+    # when the model does.
+    aliases: [radiance]
+    model: /models/flashnext-unc/qwen3.8-next-flash-uncensored-iqr-v4.rad
+    tp: 2
+    tp-wire: wht6
+    # Card 1 sits on the chipset; peer-to-peer hangs there (see flashnext.radiance.yaml).
+    p2p: "off"
+    max-num-seqs: 8
+    max-model-len: 200000
+    placement: expert_tiered
+    host-pool-mib: 12288
+    kv-cache-dtype: i8
+    prefix-cache-mib: 4096
+    num-speculative-tokens: 3
+    max-num-batched-tokens: 2048
+    chat-template-kwargs: {"enable_thinking": false}

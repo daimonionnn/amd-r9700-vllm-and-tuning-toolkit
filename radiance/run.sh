@@ -2,9 +2,10 @@
 # Serve one Radiance config on both R9700s.
 #
 #   radiance/run.sh flashnext        # Qwen3.8-Flash-Next IQR-V4
+#   radiance/run.sh flashnext-unc    # the same model, abliterated (refusals removed)
 #   radiance/run.sh ds41             # DeepSeek-V4.1-Flash
 #   radiance/run.sh stop
-# (radiance/start-qwen.sh, start-deepseek.sh and stop.sh wrap these.)
+# (radiance/start-qwen.sh, start-qwen-uncensored.sh, start-deepseek.sh and stop.sh wrap these.)
 #
 # Needs `iommu=pt` on the kernel command line (otherwise the IOMMU blocks the cards'
 # peer-to-peer writes: "DMAR: [DMA Write NO_PASID] ... fault reason 0x71").
@@ -22,8 +23,8 @@ TUNEHOME="${RADIANCE_TUNE_HOME:-$MODELS/radiance-home}"
 
 case "${1:-}" in
   stop) docker rm -f "$NAME" >/dev/null 2>&1 && echo stopped; exit 0 ;;
-  flashnext|ds41) CFG="$HERE/$1.radiance.yaml" ;;
-  *) echo "usage: $0 flashnext|ds41|stop" >&2; exit 1 ;;
+  flashnext|flashnext-unc|ds41) CFG="$HERE/$1.radiance.yaml" ;;
+  *) echo "usage: $0 flashnext|flashnext-unc|ds41|stop" >&2; exit 1 ;;
 esac
 
 grep -qw 'iommu=pt' /proc/cmdline || echo "warning: iommu=pt is not on the kernel command line" >&2

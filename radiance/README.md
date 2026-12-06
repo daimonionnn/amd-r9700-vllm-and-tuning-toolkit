@@ -7,15 +7,17 @@ not fit in 2 × 32 GB of VRAM. Tested in December 2026 with image `stilldeadcode
 | Model | Container | Config |
 |:--|:--|:--|
 | Qwen3.8-Flash-Next | `StillDeadcode/qwen3.8-next-flash-iqr-v4` (113 GiB) | [flashnext.radiance.yaml](flashnext.radiance.yaml) |
+| Qwen3.8-Flash-Next, abliterated (refusals removed) | `StillDeadcode/qwen3.8-next-flash-uncensored-iqr-v4` (113 GiB) | [flashnext-unc.radiance.yaml](flashnext-unc.radiance.yaml) |
 | DeepSeek-V4.1-Flash-1017, with vision | `bakon3/DeepSeek-V4.1-Flash-1017-IQ2XXS-vision-uncensored-rad` (259 GiB) | [ds41.radiance.yaml](ds41.radiance.yaml) |
 
 ## Usage
 
 ```bash
-radiance/start-qwen.sh       # Qwen3.8-Flash-Next on :8000
-radiance/start-deepseek.sh   # DeepSeek-V4.1-Flash (vision) on :8000
+radiance/start-qwen.sh             # Qwen3.8-Flash-Next on :8000
+radiance/start-qwen-uncensored.sh  # the same model, abliterated
+radiance/start-deepseek.sh         # DeepSeek-V4.1-Flash (vision) on :8000
 radiance/stop.sh
-radiance/run.sh flashnext|ds41|stop    # the same, with a parameter
+radiance/run.sh flashnext|flashnext-unc|ds41|stop    # the same, with a parameter
 docker logs -f radiance-r9700          # startup takes ~40 s (DeepSeek)
 ```
 
