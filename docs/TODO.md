@@ -4,14 +4,26 @@ The rig is back to **two R9700s** (a second card was bought in December 2026; se
 [root README](../README.md#project-status)). Items are ordered roughly by expected payoff.
 Each notes whether it is **blocked** on something or **doable now**.
 
-## 0. Radiance on x8/x8 PCIe 5.0 — *next*
+## 0. Radiance with both cards on CPU lanes — *next*
 
-Move both R9700s to CPU lanes at **PCIe 5.0 x8/x8**. Today one card is on the chipset at
-PCIe 4.0 x4. Then re-test **Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radiance** against
-the baselines in [radiance/README.md](../radiance/README.md#results-2026-12-05).
+Move card `88:00.0` off the chipset, where it runs at PCIe 4.0 x4. There are two options:
 
-1. **Check the links.** Confirm both cards train at 32 GT/s x8. Read `lspci -vv` → `LnkSta`,
-   and check that Radiance's startup report has no `link-below-max` warning.
+- **The CPU-attached M.2_1 slot (PCIe 5.0 x4)** through an M.2-to-x16 riser. This is the
+  planned option, and it keeps the RTX PRO 6000 in slot 1.
+- **PCIe 5.0 x8/x8 in slots 1 and 2.** The RTX would then have to move.
+
+Then re-test **Qwen3.8-Flash-Next and DeepSeek-V4.1-Flash on Radiance** against the baselines
+in [radiance/README.md](../radiance/README.md#results-2026-12-05). Compare the result with the
+[theoretical estimate](../radiance/README.md#theoretical-estimate-for-qwen38-flash-next-written-2026-12-06-before-the-move)
+and fill in its "measured" row.
+
+1. **Check the links.** Confirm the expected speed in `lspci -vv` → `LnkSta`:
+   - x4 on the riser: 32 GT/s x4,
+   - x8/x8: 32 GT/s x8.
+
+   Also check that Radiance's startup report has no `link-below-max` warning, and that
+   `dmesg | grep -i aer` stays quiet under load. Riser errors show up there; if they do,
+   force the M.2 slot to Gen4.
 2. **Turn p2p back on.** Remove `p2p: "off"` from both configs. Check that the first
    all-reduce completes, i.e. no hang and no exit code 70 after 60 s.
 3. **Tune the all-reduce kernels.** Add the `all_reduce`, `ar_*` and `all_gather` ops to

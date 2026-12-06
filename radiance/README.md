@@ -136,14 +136,48 @@ The tables below are with GPU memory at stock clock; memory OC to 1350/1400 MHz 
 Logs: the `logs/` of the benchmark scripts. Telemetry for the new card's undervolt run:
 [`../benchmark/results/thermal_20261205_184906.csv`](../benchmark/results/thermal_20261205_184906.csv).
 
-## Next: x8/x8
+## Next: both cards on CPU lanes
 
-Moving both cards to CPU lanes at PCIe 5.0 x8 should let p2p work and remove the x4
-bottleneck. The test plan is in [docs/TODO.md](../docs/TODO.md#0-radiance-on-x8x8-pcie-50--next).
+Moving card `88:00.0` off the chipset should let p2p work (both cards behind CPU root ports)
+and widen the slow link. Two layouts are planned:
 
-Expected results:
+- **Gen5 x8 + Gen5 x4.** Card 88 goes to the CPU-attached M.2_1 slot (PCIe 5.0 x4) through an
+  M.2-to-x16 riser. The RTX PRO 6000 keeps slot 1 at x8.
+- **Gen5 x8 / x8.** Both Radeons use slots 1 and 2. This board only offers x8/x8 there, so the
+  RTX PRO 6000 would have to move to M.2 or the chipset slot.
 
-| Model | Prefill | Decode |
-|:--|:--|:--|
-| DeepSeek | ~900–1,100 tok/s (even split) | +5–10 % (still CPU/RAM-bound) |
-| Flash-Next | — | +15–30 % (all-reduce no longer through host memory) |
+The test plan is in [docs/TODO.md](../docs/TODO.md#0-radiance-with-both-cards-on-cpu-lanes--next).
+
+### Theoretical estimate for Qwen3.8-Flash-Next (written 2026-12-06, before the move)
+
+These numbers are not measurements. Both cards are at −120 mV with memory at 1400 MHz, and the
+values are in tok/s. Measured results go into the "measured" row once the cards are moved.
+
+| Layout | Slow link | Prefill 4K | 32K | 128K | Decode prose / code / Slovak |
+|:--|--:|--:|--:|--:|--:|
+| **today:** x8 + chipset Gen4 x4, p2p off (measured) | ~7 GB/s | 2,853 | 2,742 | 2,675 | 224 / 263 / 210 |
+| x8 + CPU Gen5 x4, p2p on | ~14 GB/s | ~3,700–4,550 | ~3,550–4,400 | ~3,500–4,300 | ~260–290 / 300–340 / 240–275 |
+| x8 + CPU Gen4 x4 (riser fallback), p2p on | ~7 GB/s | ~2,750–3,000 | ≈ today | ≈ today | ~260–290 / 300–340 / 240–275 |
+| x8 / x8 Gen5, p2p on | ~28 GB/s | ~4,500–6,000 | ~4,400–5,800 | ~4,200–5,500 | ~270–300 / 315–355 / 250–285 |
+| *measured after the move* | | | | | |
+
+How the estimate was made:
+
+- **Prefill follows the slower card's link.** Moving from Gen1 to today's links raised card 88's
+  bandwidth ~7× and raised prefill 7.6× (360 → 2,750 tok/s). Experts held in RAM (~76 GiB)
+  stream over PCIe, and the faster card waits for the slower one.
+  - Doubling the slow link gives up to 2×. The estimate assumes +30–60 %, because compute and
+    the x8 card start to limit before that.
+  - At x8/x8 a pure link limit would allow ~11,000 tok/s, so the cards' compute becomes the
+    ceiling. The estimate puts that ceiling at roughly 5,000–6,000 tok/s.
+- **Decode follows p2p.** With `p2p: "off"` every all-reduce goes through host memory. These
+  are small messages, so latency counts, not bandwidth.
+  - Working p2p is worth an estimated +15–30 %.
+  - Link width adds little on top: Gen4 vs Gen5 x4 is about 0 %, and x8 vs x4 about +3–5 %.
+- **Risks.**
+  - A 30–50 cm riser may not hold Gen5 and may need the M.2 slot forced to Gen4.
+  - p2p between the M.2 root port and a CPU slot is unverified.
+  - Decode varies about ±10 % run to run (draft acceptance), so measure it more than once.
+
+DeepSeek should gain more prefill, because the even expert split becomes possible again. Earlier
+estimate at x8/x8: ~900–1,100 tok/s prefill, decode +5–10 % (still CPU/RAM-bound).
