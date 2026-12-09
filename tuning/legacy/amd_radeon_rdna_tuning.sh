@@ -2,8 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=../lib/rdna_detect.sh
-source "$SCRIPT_DIR/../lib/rdna_detect.sh"
+# shellcheck source=../../lib/rdna_detect.sh
+source "$SCRIPT_DIR/../../lib/rdna_detect.sh"
 
 PCI_ID=""
 GPUS_SELECTOR="${RDNA_GPUS:-}"

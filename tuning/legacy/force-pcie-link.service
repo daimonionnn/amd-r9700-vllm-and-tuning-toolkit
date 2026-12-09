@@ -10,11 +10,11 @@ Type=oneshot
 # or path needs to be hardcoded.  The result is written to a volatile tmpfs file
 # and loaded as an EnvironmentFile.  Adjust the path after the home dir if you
 # keep the toolkit somewhere other than ~/development/.
-ExecStartPre=/bin/sh -c 'echo "TOOLKIT_DIR=$(getent passwd 1000 | cut -d: -f6)/development/amd-r9700-vllm-and-tuning-toolkit" > /run/force-pcie-link.env'
+ExecStartPre=/bin/sh -c 'echo "TOOLKIT_DIR=$(getent passwd 1000 | cut -d: -f6)/development/amd-r9700-llm-toolkit" > /run/force-pcie-link.env'
 EnvironmentFile=/run/force-pcie-link.env
 # ExecStart must begin with an absolute path — systemd rejects a leading
 # variable — so the shell expands TOOLKIT_DIR for us.
-ExecStart=/bin/sh -c 'exec "${TOOLKIT_DIR}/tuning/force_pcie_link.sh"'
+ExecStart=/bin/sh -c 'exec "${TOOLKIT_DIR}/tuning/legacy/force_pcie_link.sh"'
 RemainAfterExit=yes
 # Don't fail the boot if the retrain doesn't reach the target speed.
 SuccessExitStatus=0

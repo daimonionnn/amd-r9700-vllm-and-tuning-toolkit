@@ -164,9 +164,9 @@ stably reach Gen3, but it does reach Gen2 — a free 2× bandwidth boost.**
 A ready-to-run helper script is provided:
 
 ```bash
-sudo ./tuning/force_pcie_link.sh                  # defaults: 00:02.4, Gen3 target
-sudo ./tuning/force_pcie_link.sh --help           # all options
-sudo ./tuning/force_pcie_link.sh --root-port 00:02.4 --target-gen 2
+sudo ./tuning/legacy/force_pcie_link.sh                  # defaults: 00:02.4, Gen3 target
+sudo ./tuning/legacy/force_pcie_link.sh --help           # all options
+sudo ./tuning/legacy/force_pcie_link.sh --root-port 00:02.4 --target-gen 2
 ```
 
 The raw commands it runs (for documentation):
@@ -187,7 +187,7 @@ reboot. Either re-run the script after each boot, or install the included
 systemd unit:
 
 ```bash
-sudo cp tuning/force-pcie-link.service /etc/systemd/system/
+sudo cp tuning/legacy/force-pcie-link.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now force-pcie-link.service
 sudo systemctl status force-pcie-link.service
@@ -341,7 +341,7 @@ already capped at Gen3 on the GPU slot; no BIOS toggle can change that.
 | Symptom                            | Root cause                                            | Workaround                                                                                                                                                                               |
 | ---------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `x8/x8` BIOS → only 1 GPU detected | B450 AGESA does not validate `x8/x8` for Cezanne      | Use `x8/x4/x4` mode instead                                                                                                                                                              |
-| Second GPU at Gen1 x4 not Gen3 x4  | BIOS pins Target Link Speed to Gen1 with SpeedDis set | Run `sudo ./tuning/force_pcie_link.sh` to retrain at Gen2 (~2× bandwidth); Gen3 unreachable on this riser. Not persistent — re-run after boot or enable `tuning/force-pcie-link.service` |
+| Second GPU at Gen1 x4 not Gen3 x4  | BIOS pins Target Link Speed to Gen1 with SpeedDis set | Run `sudo ./tuning/legacy/force_pcie_link.sh` to retrain at Gen2 (~2× bandwidth); Gen3 unreachable on this riser. Not persistent — re-run after boot or enable `tuning/force-pcie-link.service` |
 
 ## Recommended platform for dual R9700
 
